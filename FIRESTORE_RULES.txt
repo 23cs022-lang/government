@@ -1,0 +1,85 @@
+// Firebase Firestore Security Rules
+// Paste this in Firebase Console → Firestore → Rules
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth.uid != null;
+    }
+    
+    // Helper function to check if user is document owner
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    // Schemes collection - readable by all, writable by admins
+    match /schemes/{document=**} {
+      allow read: if true;
+      allow write: if request.auth.token.admin == true;
+    }
+    
+    // Users collection
+    match /users/{userId} {
+      // Users can read their own profile
+      allow read: if isOwner(userId);
+      // Users can write to their own profile
+      allow write: if isOwner(userId);
+      // Create new user document
+      allow create: if isAuthenticated();
+      
+      // Nested bookmarks
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId);
+    }
+    
+    // Notifications collection
+    match /notifications/{notificationId} {
+      // Users can read their own notifications
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // Backend only can write
+      allow write: if request.auth.token.admin == true;
+      // Users can delete their own notifications
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Applications collection (future use)
+    match /applications/{applicationId} {
+      // Users can read their own applications
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // Users can create applications
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      // Users can update their own applications
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // Users can delete their own applications
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Admin collection for configuration
+    match /admin/{document=**} {
+      allow read, write: if request.auth.token.admin == true;
+    }
+  }
+}
+
+/*
+SECURITY RULE EXPLANATIONS:
+========================
+
+1. Schemes: Public read (everyone can see schemes), admin-only write
+2. Users: Each user can only access their own profile
+3. Notifications: Users can only read their own notifications
+4. Applications: Users can only manage their own applications
+5. Admin: Only admins can access
+
+DEPLOYMENT:
+1. Go to Firebase Console
+2. Select "Firestore Database" → "Rules"
+3. Replace default rules with above rules
+4. Publish
+
+TESTING RULES:
+Use Firebase Emulator Suite for local testing
+*/
